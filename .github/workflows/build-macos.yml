@@ -25,11 +25,14 @@ jobs:
           fi
 
       - name: Import Apple Developer certificate
-        if: ${{ secrets.MACOS_CERTIFICATE_BASE64 != '' }}
         env:
           MACOS_CERTIFICATE_BASE64: ${{ secrets.MACOS_CERTIFICATE_BASE64 }}
           MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
         run: |
+          if [[ -z "${MACOS_CERTIFICATE_BASE64:-}" ]]; then
+            echo "No Apple Developer certificate configured; using ad-hoc signing."
+            exit 0
+          fi
           echo "$MACOS_CERTIFICATE_BASE64" | base64 --decode > certificate.p12
           security create-keychain -p runner-temp build.keychain
           security default-keychain -s build.keychain
@@ -60,10 +63,13 @@ jobs:
           generate_release_notes: true
 
       - name: Notarize macOS app
-        if: ${{ secrets.MACOS_SIGNING_IDENTITY != '' && secrets.APPLE_ID != '' && secrets.APPLE_APP_PASSWORD != '' && secrets.APPLE_TEAM_ID != '' }}
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
+          if [[ -z "${APPLE_ID:-}" || -z "${APPLE_APP_PASSWORD:-}" || -z "${APPLE_TEAM_ID:-}" ]]; then
+            echo "Apple notarization credentials not configured; notarization skipped."
+            exit 0
+          fi
           xcrun notarytool submit dist/LatAI-Log-Application-macOS.zip --apple-id "$APPLE_ID" --password "$APPLE_APP_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait
