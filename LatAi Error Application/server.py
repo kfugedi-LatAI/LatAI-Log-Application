@@ -9,6 +9,7 @@ import urllib.request
 import urllib.error
 import base64
 import subprocess
+import signal
 
 ROOT = Path(__file__).parent
 REPO_ROOT = Path(os.getenv('LATAI_REPO_ROOT', str(ROOT.parent)))
@@ -212,7 +213,45 @@ class WorkspaceHandler(SimpleHTTPRequestHandler):
         if self.path in ('/updates/apply', '/updates/revert'):
             if not is_git_repository():
                 if self.path == '/updates/apply':
-                    self._json_error(409, 'Packaged macOS apps use automatic update installation. Keep the app open while it checks GitHub.')
+                    try:
+                        latest_version, latest_tag = get_latest_github_release()
+                        api_url = 'https://api.github.com/repos/kfugedi-LatAI/LatAI-Log-Application/releases/latest'
+                        request = urllib.request.Request(api_url, headers={'Accept': 'application/vnd.github+json', 'User-Agent': 'LatAI-Log-Application'})
+                        with urllib.request.urlopen(request, timeout=15) as response:
+                            release = json.loads(response.read().decode('utf-8'))
+                        asset = next((item for item in release.get('assets', []) if 'mac' in str(item.get('name', '')).lower()), None)
+                        if not asset:
+                            self._json_error(404, 'The latest GitHub release does not contain a macOS package.')
+                            return
+                        temp_dir = Path('/tmp') / f'latai-update-{os.getpid()}'
+                        temp_dir.mkdir(parents=True, exist_ok=True)
+                        archive = temp_dir / 'LatAI-Log-Application-macOS.zip'
+                        urllib.request.urlretrieve(asset['browser_download_url'], archive)
+                        subprocess.run(['/usr/bin/ditto', '-x', '-k', str(archive), str(temp_dir)], check=True)
+                        new_app = next(temp_dir.rglob('*.app'), None)
+                        current_app = os.getenv('CURRENT_APP_PATH', '')
+                        if not new_app or not current_app:
+                            self._json_error(500, 'Could not locate the downloaded or current macOS app.')
+                            return
+                        pid = os.getenv('APP_PID', '')
+                        script = temp_dir / 'replace-and-launch.sh'
+                        backup = f'{current_app}.backup-{os.getpid()}'
+                        script.write_text('#!/bin/bash\nwhile kill -0 ' + pid + ' 2>/dev/null; do sleep 0.2; done\nrm -rf "' + backup + '"\nmv "' + current_app + '" "' + backup + '"\nmv "' + str(new_app) + '" "' + current_app + '"\nrm -rf "' + backup + '"\nopen "' + current_app + '"\n', encoding='utf-8')
+                        script.chmod(0o755)
+                        subprocess.Popen(['/bin/bash', str(script)], start_new_session=True)
+                        if pid:
+                            try:
+                                os.kill(int(pid), signal.SIGTERM)
+                            except (ProcessLookupError, ValueError, PermissionError):
+                                pass
+                        payload = json.dumps({'success': True, 'installed': latest_tag, 'subject': f'Updating to {latest_tag}', 'stashCreated': False}).encode()
+                        self.send_response(202)
+                        self.send_header('Content-Type', 'application/json')
+                        self.send_header('Content-Length', str(len(payload)))
+                        self.end_headers()
+                        self.wfile.write(payload)
+                    except Exception as error:
+                        self._json_error(502, f'Could not download and install the update: {error}')
                 else:
                     self._json_error(409, 'Rollback is available only for source-checkout installations.')
                 return

@@ -10,7 +10,7 @@ PROJECT_ROOT="$(cd "$SOURCE_DIR/.." && pwd)"
 BUILD_DIR="$PROJECT_ROOT/dist"
 STAGING_DIR="$PROJECT_ROOT/.build/macos"
 APP_BUNDLE="$STAGING_DIR/$APP_DIR"
-APP_VERSION="${APP_VERSION:-2.0.0}"
+APP_VERSION="${APP_VERSION:-2.0.1}"
 
 mkdir -p "$APP_BUNDLE/Contents/MacOS"
 mkdir -p "$APP_BUNDLE/Contents/Resources/app"

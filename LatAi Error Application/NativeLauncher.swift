@@ -107,7 +107,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let bundledVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
         process.environment = ProcessInfo.processInfo.environment.merging([
             "LATAI_REPO_ROOT": resources.path,
-            "APP_VERSION": bundledVersion
+            "APP_VERSION": bundledVersion,
+            "CURRENT_APP_PATH": Bundle.main.bundleURL.path,
+            "APP_PID": String(ProcessInfo.processInfo.processIdentifier)
         ]) { _, new in new }
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice

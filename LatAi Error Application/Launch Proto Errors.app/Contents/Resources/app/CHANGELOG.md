@@ -1,5 +1,11 @@
 # Change Log
 
+## v2.0.1
+
+- Restored the cog-wheel update menu and update buttons.
+- Fixed applying GitHub releases from packaged macOS applications.
+- Removed the temporary Jira panel.
+
 ## v2.0.0
 
 - Updated the packaged macOS app with all recent checker, Jira, bundle inventory, cog-wheel update, and changelog features.
