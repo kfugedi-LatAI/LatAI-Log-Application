@@ -24,10 +24,24 @@ jobs:
             echo "APP_VERSION=1.0.9" >> "$GITHUB_ENV"
           fi
 
+      - name: Import Apple Developer certificate
+        if: ${{ secrets.MACOS_CERTIFICATE_BASE64 != '' }}
+        env:
+          MACOS_CERTIFICATE_BASE64: ${{ secrets.MACOS_CERTIFICATE_BASE64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          echo "$MACOS_CERTIFICATE_BASE64" | base64 --decode > certificate.p12
+          security create-keychain -p runner-temp build.keychain
+          security default-keychain -s build.keychain
+          security unlock-keychain -p runner-temp build.keychain
+          security import certificate.p12 -k build.keychain -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k runner-temp build.keychain
+
       - name: Build and package macOS app
         run: bash "LatAi Error Application/build-macos.sh"
         env:
           APP_VERSION: ${{ env.APP_VERSION }}
+          MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
 
       - name: Remove app quarantine metadata
         run: xattr -cr dist/LatAI-Log-Application-macOS.zip || true
@@ -44,3 +58,12 @@ jobs:
         with:
           files: dist/LatAI-Log-Application-macOS.zip
           generate_release_notes: true
+
+      - name: Notarize macOS app
+        if: ${{ secrets.MACOS_SIGNING_IDENTITY != '' && secrets.APPLE_ID != '' && secrets.APPLE_APP_PASSWORD != '' && secrets.APPLE_TEAM_ID != '' }}
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          xcrun notarytool submit dist/LatAI-Log-Application-macOS.zip --apple-id "$APPLE_ID" --password "$APPLE_APP_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait

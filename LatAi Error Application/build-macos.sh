@@ -52,7 +52,11 @@ chmod +x "$APP_BUNDLE/Contents/MacOS/$EXECUTABLE_NAME"
 
 if command -v codesign >/dev/null 2>&1; then
   xattr -cr "$APP_BUNDLE" 2>/dev/null || true
-  codesign --force --deep --sign - "$APP_BUNDLE"
+  if [[ -n "${MACOS_SIGNING_IDENTITY:-}" ]]; then
+    codesign --force --deep --timestamp --options runtime --sign "$MACOS_SIGNING_IDENTITY" "$APP_BUNDLE"
+  else
+    codesign --force --deep --sign - "$APP_BUNDLE"
+  fi
   codesign --verify --deep --strict "$APP_BUNDLE"
 fi
 
