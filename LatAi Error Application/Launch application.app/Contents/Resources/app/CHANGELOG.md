@@ -1,5 +1,10 @@
 # Change Log
 
+## v2.0.2
+
+- Added a top-bar What's New button and release-notes panel.
+- Added a visible feature specifically for testing automatic app updates.
+
 ## v2.0.1
 
 - Restored the cog-wheel update menu and update buttons.

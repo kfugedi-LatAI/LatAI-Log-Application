@@ -1,4 +1,4 @@
-const APP_VERSION = '2.0.1';
+const APP_VERSION = '2.0.2';
 document.querySelector('#appVersion').textContent = `v${APP_VERSION}`;
 
 const terminalForm = document.querySelector('#terminalForm');
@@ -712,183 +712,20 @@ function downloadRepairedFiles() {
 
 document.querySelector('.terminal-panel').addEventListener('click', () => terminalInput.focus());
 
-const updateSettingsButton = document.querySelector('#updateSettingsButton');
-const updateModal = document.querySelector('#updateModal');
-const closeUpdateModal = document.querySelector('#closeUpdateModal');
-const updateStatus = document.querySelector('#updateStatus');
-const updateInstalled = document.querySelector('#updateInstalled');
-const checkUpdateButton = document.querySelector('#checkUpdateButton');
-const applyUpdateButton = document.querySelector('#applyUpdateButton');
-const revertTarget = document.querySelector('#revertTarget');
-const revertTargetManual = document.querySelector('#revertTargetManual');
-const revertUpdateButton = document.querySelector('#revertUpdateButton');
-const changelogContent = document.querySelector('#changelogContent');
-const refreshChangelogButton = document.querySelector('#refreshChangelogButton');
-const settingsDropdown = document.querySelector('.settings-dropdown');
-const settingsMenu = document.querySelector('#settingsMenu');
-const dropdownCheckUpdate = document.querySelector('#dropdownCheckUpdate');
-const dropdownApplyUpdate = document.querySelector('#dropdownApplyUpdate');
-const dropdownRevertTarget = document.querySelector('#dropdownRevertTarget');
-const dropdownRevertManual = document.querySelector('#dropdownRevertManual');
-const dropdownRevertButton = document.querySelector('#dropdownRevertButton');
-const dropdownChangelog = document.querySelector('#dropdownChangelog');
-const dropdownUpdateStatus = document.querySelector('#dropdownUpdateStatus');
-const dropdownInstalled = document.querySelector('#dropdownInstalled');
+const whatsNewButton = document.querySelector('#whatsNewButton');
+const whatsNewModal = document.querySelector('#whatsNewModal');
+const closeWhatsNew = document.querySelector('#closeWhatsNew');
+const closeWhatsNewButton = document.querySelector('#closeWhatsNewButton');
 
-function openUpdateModal() {
-  if (!updateModal) return;
-  updateModal.hidden = false;
-  refreshUpdateStatus();
+function closeWhatsNewModal() {
+  if (whatsNewModal) whatsNewModal.hidden = true;
 }
 
-closeUpdateModal?.addEventListener('click', () => { updateModal.hidden = true; });
-checkUpdateButton?.addEventListener('click', refreshUpdateStatus);
-refreshChangelogButton?.addEventListener('click', refreshChangelog);
-
-async function refreshChangelog() {
-  try {
-    const response = await fetch('/updates/changelog');
-    const payload = await response.json();
-    if (!response.ok) throw new Error(payload.error || 'Could not load the changelog');
-    if (changelogContent) changelogContent.textContent = payload.changelog;
-  } catch (error) {
-    if (changelogContent) changelogContent.textContent = error.message;
-  }
-}
-
-async function refreshUpdateStatus() {
-  if (!updateStatus) return;
-  updateStatus.textContent = 'Checking for updates...';
-  updateStatus.className = '';
-  if (applyUpdateButton) applyUpdateButton.disabled = true;
-  try {
-    const response = await fetch('/updates/status');
-    const payload = await response.json();
-    if (!response.ok) throw new Error(payload.error || 'Could not check for updates');
-    if (updateInstalled) updateInstalled.textContent = `Installed: ${payload.installed}${payload.branch ? ` · ${payload.branch}` : ''}`;
-    if (payload.behind > 0) {
-      updateStatus.textContent = `${payload.behind === 1 ? 'An update is' : `${payload.behind} updates are`} available`;
-      updateStatus.className = 'scan-warning';
-      if (applyUpdateButton) applyUpdateButton.disabled = false;
-    } else {
-      updateStatus.textContent = 'This is the latest checked version';
-      updateStatus.className = 'scan-good';
-    }
-    const choices = [
-      ...(payload.versions || []).map((version) => ({ value: version, label: `Tag · ${version}` })),
-      ...(payload.commits || []).slice(0, 20).map((commit) => ({ value: commit.full, label: `${commit.short} · ${commit.subject}` })),
-    ];
-    const unique = [...new Map(choices.map((choice) => [choice.value, choice])).values()];
-    if (revertTarget) revertTarget.innerHTML = '<option value="">Select a version or commit</option>' + unique.map((choice) => `<option value="${escapeHTML(choice.value)}">${escapeHTML(choice.label)}</option>`).join('');
-    if (changelogContent) changelogContent.textContent = payload.changelog || 'No changelog has been added yet.';
-  } catch (error) {
-    updateStatus.textContent = error.message;
-    updateStatus.className = 'scan-warning';
-    if (updateInstalled) updateInstalled.textContent = `App version: ${APP_VERSION}`;
-  }
-}
-
-async function applyOrRevertUpdate(url, body) {
-  if (updateStatus) {
-    updateStatus.textContent = 'Applying update...';
-    updateStatus.className = '';
-  }
-  try {
-    const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    const payload = await response.json();
-    if (!response.ok) throw new Error(payload.error || 'The update operation failed');
-    if (updateStatus) {
-      updateStatus.textContent = 'Update started — the application will reopen';
-      updateStatus.className = 'scan-good';
-    }
-  } catch (error) {
-    if (updateStatus) {
-      updateStatus.textContent = error.message;
-      updateStatus.className = 'scan-warning';
-    }
-  }
-}
-
-applyUpdateButton?.addEventListener('click', () => applyOrRevertUpdate('/updates/apply', {}));
-revertUpdateButton?.addEventListener('click', async () => {
-  const target = revertTargetManual?.value.trim() || revertTarget?.value;
-  if (!target) {
-    if (updateStatus) updateStatus.textContent = 'Choose a version or enter a commit/tag';
-    return;
-  }
-  if (!window.confirm(`Revert the application to ${target}?`)) return;
-  await applyOrRevertUpdate('/updates/revert', { target });
+whatsNewButton?.addEventListener('click', () => {
+  if (whatsNewModal) whatsNewModal.hidden = false;
 });
-
-updateSettingsButton?.addEventListener('click', (event) => {
-  event.stopPropagation();
-  if (!settingsMenu) return;
-  const opening = settingsMenu.hidden;
-  settingsMenu.hidden = !opening;
-  updateSettingsButton.setAttribute('aria-expanded', String(opening));
-  if (opening) refreshDropdownUpdateStatus();
+closeWhatsNew?.addEventListener('click', closeWhatsNewModal);
+closeWhatsNewButton?.addEventListener('click', closeWhatsNewModal);
+whatsNewModal?.addEventListener('click', (event) => {
+  if (event.target === whatsNewModal) closeWhatsNewModal();
 });
-
-document.addEventListener('click', (event) => {
-  if (!settingsDropdown?.contains(event.target)) {
-    if (settingsMenu) settingsMenu.hidden = true;
-    updateSettingsButton?.setAttribute('aria-expanded', 'false');
-  }
-});
-
-dropdownCheckUpdate?.addEventListener('click', refreshDropdownUpdateStatus);
-dropdownChangelog?.addEventListener('click', () => {
-  if (settingsMenu) settingsMenu.hidden = true;
-  updateSettingsButton?.setAttribute('aria-expanded', 'false');
-  openUpdateModal();
-  refreshChangelog();
-});
-
-dropdownApplyUpdate?.addEventListener('click', async () => {
-  await applyOrRevertUpdate('/updates/apply', {});
-  refreshDropdownUpdateStatus();
-});
-
-dropdownRevertButton?.addEventListener('click', async () => {
-  const target = dropdownRevertManual?.value.trim() || dropdownRevertTarget?.value;
-  if (!target) {
-    if (dropdownUpdateStatus) dropdownUpdateStatus.textContent = 'Choose a version or enter a commit/tag';
-    return;
-  }
-  if (!window.confirm(`Revert the application to ${target}?`)) return;
-  await applyOrRevertUpdate('/updates/revert', { target });
-  refreshDropdownUpdateStatus();
-});
-
-async function refreshDropdownUpdateStatus() {
-  if (!dropdownUpdateStatus) return;
-  dropdownUpdateStatus.textContent = 'Checking for updates...';
-  dropdownUpdateStatus.className = '';
-  if (dropdownApplyUpdate) dropdownApplyUpdate.disabled = true;
-  try {
-    const response = await fetch('/updates/status');
-    const payload = await response.json();
-    if (!response.ok) throw new Error(payload.error || 'Could not check for updates');
-    if (dropdownInstalled) dropdownInstalled.textContent = `${payload.installed}${payload.branch ? ` · ${payload.branch}` : ''}`;
-    if (payload.behind > 0) {
-      dropdownUpdateStatus.textContent = 'Update available';
-      dropdownUpdateStatus.className = 'scan-warning';
-      if (dropdownApplyUpdate) dropdownApplyUpdate.disabled = false;
-    } else {
-      dropdownUpdateStatus.textContent = 'Latest checked version';
-      dropdownUpdateStatus.className = 'scan-good';
-    }
-    const choices = [
-      ...(payload.versions || []).map((version) => ({ value: version, label: `Tag · ${version}` })),
-      ...(payload.commits || []).slice(0, 20).map((commit) => ({ value: commit.full, label: `${commit.short} · ${commit.subject}` })),
-    ];
-    const unique = [...new Map(choices.map((choice) => [choice.value, choice])).values()];
-    if (dropdownRevertTarget) dropdownRevertTarget.innerHTML = '<option value="">Select a version or commit</option>' + unique.map((choice) => `<option value="${escapeHTML(choice.value)}">${escapeHTML(choice.label)}</option>`).join('');
-  } catch (error) {
-    dropdownUpdateStatus.textContent = error.message;
-    dropdownUpdateStatus.className = 'scan-warning';
-    if (dropdownInstalled) dropdownInstalled.textContent = APP_VERSION;
-  }
-}
-
-refreshDropdownUpdateStatus();
