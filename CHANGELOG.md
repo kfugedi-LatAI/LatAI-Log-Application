@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed the macOS universal build workflow for Apple Silicon and Intel Macs.
 - Fixed macOS executable packaging, universal architecture support, and ad-hoc code signing.
 - Added macOS quarantine recovery instructions.
 - Added automatic macOS executable update checks.
