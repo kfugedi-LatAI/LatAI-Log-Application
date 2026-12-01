@@ -87,7 +87,7 @@ const toolInfo = {
 };
 const errorPatterns = [
   { label: 'Drive check failed', mode: 'drive', pattern: /drive\s+check\s+failed|logger\s+drive[^\n]*failed|\/dev\/nvme\w*[^\n]*(?:does\s+not\s+exist|not\s+found|missing)/i },
-  { label: 'Task crash', mode: 'task', pattern: /\btask[_ ]crash\b|\bcrashed!|process_monitor[^\n]*(crash|failed)/i, ignore: (line) => /(?:config(?:uration)?\s+loaded|loaded|loading)\s*:?[^\n]*\btask[_ ]crash\b/i.test(line) },
+  { label: 'Task crash', mode: 'task', pattern: /\b(?:task[_ ]crash|crashed!|process_monitor[^\n]*(?:crash|failed))\b/i, ignore: (line) => /(?:config(?:uration)?\s+(?:loaded|loading)|(?:loaded|loading)[^\n]*task[_ ]crash|start(?:ed|ing)[^\n]*task[_ ]crash)/i.test(line) },
   { label: 'Task initialization timeout', mode: 'init', pattern: /timed out\. it did not report ready|failed to wait for task initialization/i },
   { label: 'Mempool / memory exhaustion', mode: 'memory', pattern: /mempool[^\n]*(no more space|running out)|unable to acquire a chunk|memorymanager/i },
   { label: 'Backtrace', mode: 'backtrace', pattern: /backtrace/i },
@@ -95,7 +95,7 @@ const errorPatterns = [
   { label: 'Robotics platform mismatch', mode: 'platform', pattern: /real robotics platform[^\n]*reference robotics platform|reference robotics platform[^\n]*real robotics platform/i },
   { label: 'MABX version mismatch', mode: 'platform', pattern: /mabx build id[^\n]*mabx version in robotics platform|mabx version in robotics platform[^\n]*mabx build id/i },
   { label: 'Staged image failed', mode: 'release', pattern: /staged_image_state\s*:\s*FAILED/i },
-  { label: 'Failure marker', mode: 'task', pattern: /\bFAILED\b/i, ignore: (line) => /(?:config(?:uration)?\s+loaded|loaded|loading)\s*:/i.test(line) }
+  { label: 'Failure marker', mode: 'task', pattern: /\bFAILED\b/i, ignore: (line) => /(?:config(?:uration)?\s+(?:loaded|loading)|(?:loaded|loading)|starting\s+(?:task|process)|initializ(?:e|ing|ation)\s+(?:started|starting))/i.test(line) }
 ];
 
 function saveScanHistory(source, files, findingCount, backups) {
@@ -211,6 +211,7 @@ async function scanDirectory(root) {
   }
   allFiles.forEach((entry) => { if (getBundleFromPath(entry.path)) loaded.push(entry); });
   scanErrorEntries(allFiles);
+  renderBundleInventory(allFiles);
   if (!loaded.length) {
     showEmpty('No expected launch.textproto files found', 'Select the folder containing toliman_bundle, orin1_bundle, and asrock_bundle.');
     return;
@@ -257,7 +258,7 @@ function getBundleFromPath(path) {
 function scanFiles(files) {
   zipEntries = [];
   loadedEntries = files.map((file) => ({ path: file.webkitRelativePath || file.name, text: '' }));
-  Promise.all(files.map(async (file) => ({ path: file.webkitRelativePath || file.name, text: await file.text() }))).then((entries) => { loadedEntries = entries; scanErrorEntries(entries); });
+  Promise.all(files.map(async (file) => ({ path: file.webkitRelativePath || file.name, text: await file.text() }))).then((entries) => { loadedEntries = entries; renderBundleInventory(entries); scanErrorEntries(entries); });
   const matchingFiles = files.filter((file) => {
     const path = file.webkitRelativePath || file.name;
     return Boolean(getBundleFromPath(path));
@@ -282,11 +283,14 @@ async function scanZip(file) {
     const matchingEntries = allEntries.filter((entry) => getBundleFromPath(entry.path));
     if (!matchingEntries.length) {
       const sample = entries.slice(0, 10).map((entry) => entry.path).join(', ');
+      renderBundleInventory(allEntries);
+      scanErrorEntries(allEntries);
       showEmpty('No expected launch.textproto files found', `The archive contains ${entries.length} entries. Found: ${sample}`);
       return;
     }
     zipEntries = entries;
     scanErrorEntries(allEntries);
+    renderBundleInventory(allEntries);
     launchFiles = matchingEntries.filter((entry, index, candidates) => candidates.findIndex((candidate) => candidate.path === entry.path) === index).map((entry) => ({ ...entry, file, bundle: getBundleFromPath(entry.path), release: getReleaseName(entry.text) }));
     selectedDirectory = undefined;
     renderResults();
@@ -707,3 +711,284 @@ function downloadRepairedFiles() {
 }
 
 document.querySelector('.terminal-panel').addEventListener('click', () => terminalInput.focus());
+
+const jiraQuery = document.querySelector('#jiraQuery');
+const jiraSearchButton = document.querySelector('#jiraSearchButton');
+const jiraStatus = document.querySelector('#jiraStatus');
+const jiraResults = document.querySelector('#jiraResults');
+const bundleInventory = document.querySelector('#bundleInventory');
+let jiraIssues = [];
+
+async function refreshJiraStatus() {
+  try {
+    const response = await fetch('/jira/status');
+    const payload = await response.json();
+    jiraStatus.textContent = payload.configured ? `Configured for ${payload.baseUrl || 'Jira'}` : 'Not configured';
+    jiraStatus.className = payload.configured ? 'scan-good' : 'scan-warning';
+  } catch (error) {
+    jiraStatus.textContent = 'Local server required';
+    jiraStatus.className = 'scan-warning';
+  }
+}
+refreshJiraStatus();
+
+jiraSearchButton.addEventListener('click', searchJira);
+jiraQuery.addEventListener('keydown', (event) => { if (event.key === 'Enter') searchJira(); });
+
+async function searchJira() {
+  const jql = jiraQuery.value.trim();
+  if (!jql) {
+    jiraStatus.textContent = 'Enter a Jira JQL query';
+    jiraStatus.className = 'scan-warning';
+    return;
+  }
+  jiraStatus.textContent = 'Searching Jira...';
+  try {
+    const response = await fetch(`/jira/search?${new URLSearchParams({ jql })}`);
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || 'Jira search failed');
+    jiraIssues = payload.issues || [];
+    renderJiraMatches();
+  } catch (error) {
+    jiraStatus.textContent = error.message;
+    jiraStatus.className = 'scan-warning';
+  }
+}
+
+function stripAdf(value) {
+  if (!value) return '';
+  if (typeof value === 'string') return value;
+  const walk = (node) => {
+    if (typeof node === 'string') return node;
+    if (Array.isArray(node)) return node.map(walk).join(' ');
+    return `${node.text || ''} ${walk(node.content || [])}`;
+  };
+  return walk(value).replace(/\s+/g, ' ').trim();
+}
+
+function renderJiraMatches() {
+  jiraStatus.textContent = `${jiraIssues.length} Jira issue${jiraIssues.length === 1 ? '' : 's'} found`;
+  if (!jiraIssues.length) {
+    jiraResults.innerHTML = '<div class="empty-state compact"><span>No Jira issues matched the query</span></div>';
+    return;
+  }
+  jiraResults.innerHTML = jiraIssues.map((issue) => {
+    const fields = issue.fields || {};
+    const description = stripAdf(fields.description);
+    const issueText = [issue.key, fields.summary, description, ...(fields.labels || [])].filter(Boolean).join(' ').toLowerCase();
+    const terms = [...issueText.matchAll(/[a-z0-9][a-z0-9._-]{3,}/gi)].map((match) => match[0].toLowerCase());
+    const fileMatches = loadedEntries.filter((entry) => {
+      if (!entry.text) return false;
+      const lowerText = entry.text.toLowerCase();
+      return [...new Set(terms)].some((term) => lowerText.includes(term));
+    });
+    const status = fields.status?.name || 'Unknown';
+    return `<div class="jira-item"><strong>${escapeHTML(issue.key)} · ${escapeHTML(fields.summary || 'No summary')}</strong><span>${escapeHTML(status)} · ${escapeHTML(fields.updated || '')} · ${fileMatches.length} file match${fileMatches.length === 1 ? '' : 'es'}</span><code>${escapeHTML(description.slice(0, 180) || 'No description')}</code></div>`;
+  }).join('');
+}
+
+function renderBundleInventory(entries) {
+  inventoryEntries = entries;
+  const bundleRows = expectedBundles.map((bundle) => {
+    const bundleFiles = entries.filter((entry) => entry.path.toLowerCase().includes(`/${bundle.toLowerCase()}/`) || entry.path.toLowerCase().startsWith(`${bundle.toLowerCase()}/`));
+    const nonEmptyFiles = bundleFiles.filter((entry) => String(entry.text || '').trim().length > 0);
+    const launchFilesForBundle = bundleFiles.filter((entry) => /(^|\/)(configs\/)?launch\.textproto$/i.test(entry.path));
+    const launchMissing = launchFilesForBundle.length === 0;
+    const launchEmpty = launchFilesForBundle.length > 0 && launchFilesForBundle.every((entry) => !String(entry.text || '').trim());
+    let state = 'Present';
+    let detail = `${bundleFiles.length} file${bundleFiles.length === 1 ? '' : 's'}, ${nonEmptyFiles.length} with data`;
+    if (!bundleFiles.length) { state = 'Missing bundle'; detail = 'No files found for this bundle'; }
+    else if (launchMissing) { state = 'Missing launch file'; detail = `${bundleFiles.length} files found, launch.textproto not found`; }
+    else if (launchEmpty) { state = 'No launch data'; detail = 'launch.textproto is empty'; }
+    else if (nonEmptyFiles.length === 0) { state = 'No data'; detail = 'All matched files are empty'; }
+    const stateClass = state === 'Present' ? 'scan-good' : 'scan-warning';
+    return `<div class="inventory-row"><strong>${escapeHTML(bundle)}</strong><span class="${stateClass}">${escapeHTML(state)}</span><code>${escapeHTML(detail)}</code></div>`;
+  });
+  bundleInventory.innerHTML = `<div class="inventory-heading"><span class="tool-kicker">BUNDLE INVENTORY</span><strong>${entries.length} archive entries checked</strong></div>${bundleRows.join('')}`;
+}
+
+const updateSettingsButton = document.querySelector('#updateSettingsButton');
+const updateModal = document.querySelector('#updateModal');
+const closeUpdateModal = document.querySelector('#closeUpdateModal');
+const updateStatus = document.querySelector('#updateStatus');
+const updateInstalled = document.querySelector('#updateInstalled');
+const checkUpdateButton = document.querySelector('#checkUpdateButton');
+const applyUpdateButton = document.querySelector('#applyUpdateButton');
+const revertTarget = document.querySelector('#revertTarget');
+const revertTargetManual = document.querySelector('#revertTargetManual');
+const revertUpdateButton = document.querySelector('#revertUpdateButton');
+const changelogContent = document.querySelector('#changelogContent');
+const refreshChangelogButton = document.querySelector('#refreshChangelogButton');
+const settingsDropdown = document.querySelector('.settings-dropdown');
+const settingsMenu = document.querySelector('#settingsMenu');
+const dropdownCheckUpdate = document.querySelector('#dropdownCheckUpdate');
+const dropdownApplyUpdate = document.querySelector('#dropdownApplyUpdate');
+const dropdownRevertTarget = document.querySelector('#dropdownRevertTarget');
+const dropdownRevertManual = document.querySelector('#dropdownRevertManual');
+const dropdownRevertButton = document.querySelector('#dropdownRevertButton');
+const dropdownChangelog = document.querySelector('#dropdownChangelog');
+const dropdownUpdateStatus = document.querySelector('#dropdownUpdateStatus');
+const dropdownInstalled = document.querySelector('#dropdownInstalled');
+
+function openUpdateModal() {
+  updateModal.hidden = false;
+  refreshUpdateStatus();
+}
+
+closeUpdateModal.addEventListener('click', () => { updateModal.hidden = true; });
+checkUpdateButton.addEventListener('click', refreshUpdateStatus);
+refreshChangelogButton.addEventListener('click', refreshChangelog);
+
+async function refreshChangelog() {
+  try {
+    const response = await fetch('/updates/changelog');
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || 'Could not load the changelog');
+    changelogContent.textContent = payload.changelog;
+  } catch (error) {
+    changelogContent.textContent = error.message;
+  }
+}
+
+async function refreshUpdateStatus() {
+  updateStatus.textContent = 'Checking for updates...';
+  updateStatus.className = '';
+  applyUpdateButton.disabled = true;
+  try {
+    const response = await fetch('/updates/status');
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || 'Could not check for updates');
+    updateInstalled.textContent = `Installed: ${payload.installed}${payload.branch ? ` · ${payload.branch}` : ''}`;
+    if (payload.behind > 0) {
+      updateStatus.textContent = `${payload.behind} update${payload.behind === 1 ? '' : 's'} available`;
+      updateStatus.className = 'scan-warning';
+      applyUpdateButton.disabled = false;
+    } else if (payload.ahead > 0) {
+      updateStatus.textContent = `Local branch is ${payload.ahead} commit${payload.ahead === 1 ? '' : 's'} ahead`;
+      updateStatus.className = 'scan-warning';
+    } else {
+      updateStatus.textContent = 'This is the latest checked version';
+      updateStatus.className = 'scan-good';
+      applyUpdateButton.disabled = true;
+    }
+    const choices = [
+      ...(payload.versions || []).map((version) => ({ value: version, label: `Tag · ${version}` })),
+      ...(payload.commits || []).slice(0, 20).map((commit) => ({ value: commit.full, label: `${commit.short} · ${commit.subject}` })),
+    ];
+    const unique = [...new Map(choices.map((choice) => [choice.value, choice])).values()];
+    revertTarget.innerHTML = '<option value="">Select a version or commit</option>' + unique.map((choice) => `<option value="${escapeHTML(choice.value)}">${escapeHTML(choice.label)}</option>`).join('');
+    changelogContent.textContent = payload.changelog || 'No changelog has been added yet.';
+  } catch (error) {
+    updateStatus.textContent = error.message;
+    updateStatus.className = 'scan-warning';
+    updateInstalled.textContent = `App version: ${APP_VERSION}`;
+  }
+}
+
+applyUpdateButton.addEventListener('click', async () => {
+  await applyOrRevertUpdate('/updates/apply', {});
+});
+
+revertUpdateButton.addEventListener('click', async () => {
+  const target = revertTargetManual.value.trim() || revertTarget.value;
+  if (!target) {
+    updateStatus.textContent = 'Choose a version or enter a commit/tag';
+    updateStatus.className = 'scan-warning';
+    return;
+  }
+  if (!window.confirm(`Revert the application to ${target}?`)) return;
+  await applyOrRevertUpdate('/updates/revert', { target });
+});
+
+async function applyOrRevertUpdate(url, body) {
+  updateStatus.textContent = 'Applying update...';
+  try {
+    const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || 'The update operation failed');
+    updateStatus.textContent = `Updated successfully to ${payload.installed}`;
+    updateStatus.className = 'scan-good';
+    updateInstalled.textContent = `Installed: ${payload.installed}`;
+    changelogContent.textContent = payload.changelog || 'No changelog has been added yet.';
+    addOutput(payload.subject ? `Update/revert complete: ${payload.subject}` : 'Update/revert complete', 'output-line muted');
+    if (payload.stashCreated) addOutput('Local changes were stashed and can be restored with git stash pop', 'output-line muted');
+    setTimeout(() => window.location.reload(), 900);
+  } catch (error) {
+    updateStatus.textContent = error.message;
+    updateStatus.className = 'scan-warning';
+  }
+}
+
+updateSettingsButton.addEventListener('click', (event) => {
+  event.stopPropagation();
+  const opening = settingsMenu.hidden;
+  settingsMenu.hidden = !opening;
+  updateSettingsButton.setAttribute('aria-expanded', String(opening));
+  if (opening) refreshDropdownUpdateStatus();
+});
+
+document.addEventListener('click', (event) => {
+  if (!settingsDropdown.contains(event.target)) {
+    settingsMenu.hidden = true;
+    updateSettingsButton.setAttribute('aria-expanded', 'false');
+  }
+});
+
+dropdownCheckUpdate.addEventListener('click', refreshDropdownUpdateStatus);
+dropdownChangelog.addEventListener('click', () => {
+  settingsMenu.hidden = true;
+  updateSettingsButton.setAttribute('aria-expanded', 'false');
+  openUpdateModal();
+  refreshChangelog();
+});
+
+dropdownApplyUpdate.addEventListener('click', async () => {
+  await applyOrRevertUpdate('/updates/apply', {});
+  refreshDropdownUpdateStatus();
+});
+
+dropdownRevertButton.addEventListener('click', async () => {
+  const target = dropdownRevertManual.value.trim() || dropdownRevertTarget.value;
+  if (!target) {
+    dropdownUpdateStatus.textContent = 'Choose a version or enter a commit/tag';
+    dropdownUpdateStatus.className = 'scan-warning';
+    return;
+  }
+  if (!window.confirm(`Revert the application to ${target}?`)) return;
+  await applyOrRevertUpdate('/updates/revert', { target });
+  refreshDropdownUpdateStatus();
+});
+
+async function refreshDropdownUpdateStatus() {
+  dropdownUpdateStatus.textContent = 'Checking for updates...';
+  dropdownUpdateStatus.className = '';
+  dropdownApplyUpdate.disabled = true;
+  try {
+    const response = await fetch('/updates/status');
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || 'Could not check for updates');
+    dropdownInstalled.textContent = `${payload.installed}${payload.branch ? ` · ${payload.branch}` : ''}`;
+    if (payload.behind > 0) {
+      dropdownUpdateStatus.textContent = `${payload.behind} update${payload.behind === 1 ? '' : 's'} available`;
+      dropdownUpdateStatus.className = 'scan-warning';
+      dropdownApplyUpdate.disabled = false;
+    } else if (payload.ahead > 0) {
+      dropdownUpdateStatus.textContent = `Local branch is ${payload.ahead} commit${payload.ahead === 1 ? '' : 's'} ahead`;
+      dropdownUpdateStatus.className = 'scan-warning';
+    } else {
+      dropdownUpdateStatus.textContent = 'Latest checked version';
+      dropdownUpdateStatus.className = 'scan-good';
+      dropdownApplyUpdate.disabled = true;
+    }
+    const choices = [
+      ...(payload.versions || []).map((version) => ({ value: version, label: `Tag · ${version}` })),
+      ...(payload.commits || []).slice(0, 20).map((commit) => ({ value: commit.full, label: `${commit.short} · ${commit.subject}` })),
+    ];
+    const unique = [...new Map(choices.map((choice) => [choice.value, choice])).values()];
+    dropdownRevertTarget.innerHTML = '<option value="">Select a version or commit</option>' + unique.map((choice) => `<option value="${escapeHTML(choice.value)}">${escapeHTML(choice.label)}</option>`).join('');
+  } catch (error) {
+    dropdownUpdateStatus.textContent = error.message;
+    dropdownUpdateStatus.className = 'scan-warning';
+    dropdownInstalled.textContent = APP_VERSION;
+  }
+}

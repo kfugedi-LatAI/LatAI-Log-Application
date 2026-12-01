@@ -33,6 +33,25 @@ def read_changelog():
     return 'No changelog has been added yet.'
 
 
+def parse_version(value):
+    numbers = []
+    for part in str(value).strip().lstrip('v').split('.'):
+        try:
+            numbers.append(int(part))
+        except ValueError:
+            break
+    return tuple(numbers)
+
+
+def get_latest_github_release():
+    api_url = 'https://api.github.com/repos/kfugedi-LatAI/LatAI-Log-Application/releases/latest'
+    request = urllib.request.Request(api_url, headers={'Accept': 'application/vnd.github+json', 'User-Agent': 'LatAI-Log-Application'})
+    with urllib.request.urlopen(request, timeout=15) as response:
+        payload = json.loads(response.read().decode('utf-8'))
+    tag = str(payload.get('tag_name') or '').strip()
+    return tag.lstrip('v'), tag
+
+
 class WorkspaceHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT), **kwargs)
@@ -54,7 +73,34 @@ class WorkspaceHandler(SimpleHTTPRequestHandler):
         parsed = urllib.parse.urlsplit(self.path)
         if parsed.path == '/updates/status':
             if not is_git_repository():
-                self._json_error(503, 'This application folder is not inside a Git repository.')
+                try:
+                    latest_version, latest_tag = get_latest_github_release()
+                    installed_version = os.getenv('APP_VERSION', '0.0.0').strip().lstrip('v')
+                    installed_parts = parse_version(installed_version)
+                    latest_parts = parse_version(latest_version)
+                    padded = max(len(installed_parts), len(latest_parts))
+                    installed_parts += (0,) * (padded - len(installed_parts))
+                    latest_parts += (0,) * (padded - len(latest_parts))
+                    update_available = latest_parts > installed_parts
+                    payload = json.dumps({
+                        'installed': installed_version,
+                        'branch': 'packaged app',
+                        'remote': 'https://github.com/kfugedi-LatAI/LatAI-Log-Application',
+                        'behind': 1 if update_available else 0,
+                        'ahead': 0,
+                        'versions': [latest_tag],
+                        'commits': [],
+                        'changelog': read_changelog(),
+                        'latest': latest_version,
+                        'packaged': True,
+                    }).encode()
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'application/json')
+                    self.send_header('Content-Length', str(len(payload)))
+                    self.end_headers()
+                    self.wfile.write(payload)
+                except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError, KeyError) as error:
+                    self._json_error(502, f'Could not check GitHub for updates: {error}')
                 return
             run_git('fetch', '--tags', '--prune', 'origin')
             head = run_git('rev-parse', '--short', 'HEAD').stdout.strip()
@@ -165,7 +211,10 @@ class WorkspaceHandler(SimpleHTTPRequestHandler):
     def do_POST(self):
         if self.path in ('/updates/apply', '/updates/revert'):
             if not is_git_repository():
-                self._json_error(503, 'This application folder is not inside a Git repository.')
+                if self.path == '/updates/apply':
+                    self._json_error(409, 'Packaged macOS apps use automatic update installation. Keep the app open while it checks GitHub.')
+                else:
+                    self._json_error(409, 'Rollback is available only for source-checkout installations.')
                 return
             try:
                 length = int(self.headers.get('Content-Length', '0'))

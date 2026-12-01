@@ -1,5 +1,11 @@
 # Change Log
 
+## v2.0.0
+
+- Updated the packaged macOS app with all recent checker, Jira, bundle inventory, cog-wheel update, and changelog features.
+- Fixed update status detection for packaged applications that are not Git checkouts.
+- Updated macOS bundle metadata to v2.0.0.
+
 ## Unreleased
 
 - Fixed the macOS universal build workflow for Apple Silicon and Intel Macs.

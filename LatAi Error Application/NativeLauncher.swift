@@ -104,7 +104,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
         process.arguments = [serverURL.path]
         process.currentDirectoryURL = resources
-        process.environment = ProcessInfo.processInfo.environment.merging(["LATAI_REPO_ROOT": resources.path]) { _, new in new }
+        let bundledVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
+        process.environment = ProcessInfo.processInfo.environment.merging([
+            "LATAI_REPO_ROOT": resources.path,
+            "APP_VERSION": bundledVersion
+        ]) { _, new in new }
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         do {
