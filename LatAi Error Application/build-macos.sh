@@ -43,11 +43,21 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
 </dict></plist>
 EOF
 
-swiftc "$SOURCE_DIR/NativeLauncher.swift" -o "$APP_BUNDLE/Contents/MacOS/$EXECUTABLE_NAME"
+swiftc -arch arm64 -arch x86_64 "$SOURCE_DIR/NativeLauncher.swift" -o "$APP_BUNDLE/Contents/MacOS/$EXECUTABLE_NAME"
+chmod -R a+rX "$APP_BUNDLE"
+chmod +x "$APP_BUNDLE/Contents/MacOS/$EXECUTABLE_NAME"
 
-cd "$BUILD_DIR"
-rm -f "LatAI-Log-Application-macOS.zip"
-zip -qry "LatAI-Log-Application-macOS.zip" -r "$APP_BUNDLE"
+if command -v codesign >/dev/null 2>&1; then
+  xattr -cr "$APP_BUNDLE" 2>/dev/null || true
+  codesign --force --deep --sign - "$APP_BUNDLE"
+  codesign --verify --deep --strict "$APP_BUNDLE"
+fi
+
+cd "$STAGING_DIR"
+rm -f "$BUILD_DIR/LatAI-Log-Application-macOS.zip"
+find "$APP_DIR" -name '.DS_Store' -delete
+find "$APP_DIR" -name '._*' -delete
+zip -qry "$BUILD_DIR/LatAI-Log-Application-macOS.zip" "$APP_DIR" -x '*.DS_Store' '*/._*'
 
 echo "Built $APP_NAME v$APP_VERSION"
 echo "$BUILD_DIR/LatAI-Log-Application-macOS.zip"

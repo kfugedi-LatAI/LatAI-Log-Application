@@ -29,6 +29,9 @@ jobs:
         env:
           APP_VERSION: ${{ env.APP_VERSION }}
 
+      - name: Remove app quarantine metadata
+        run: xattr -cr dist/LatAI-Log-Application-macOS.zip || true
+
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:

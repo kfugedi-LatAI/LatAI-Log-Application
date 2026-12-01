@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed macOS executable packaging, universal architecture support, and ad-hoc code signing.
+- Added macOS quarantine recovery instructions.
 - Added automatic macOS executable update checks.
 - Added automatic packaged-app replacement and restart.
 - Added a first-launch-after-update change log popup.
