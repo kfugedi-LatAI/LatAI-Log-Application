@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     private var window: NSWindow!
     private var webView: WKWebView!
+    private var serverProcess: Process?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let configuration = WKWebViewConfiguration()
@@ -36,6 +37,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         } else {
             webView.loadHTMLString("<h1>Launch Proto Errors</h1><p>Bundled interface files are missing.</p>", baseURL: nil)
         }
+
+        startBundledPythonServer()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self = self else { return }
+            if let serverURL = URL(string: "http://127.0.0.1:8080/index.html") {
+                self.webView.load(URLRequest(url: serverURL))
+            }
+            self.showPendingUpdateChangelog()
+        }
+        checkForAutomaticUpdate()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
@@ -83,6 +94,118 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                 DispatchQueue.main.async { self.webView.evaluateJavaScript("document.querySelector('#footerStatus').textContent = 'Save failed: \\(error.localizedDescription.replacingOccurrences(of: \"'\", with: \"\\\\'\"))';") }
             }
         }
+    }
+
+    private func startBundledPythonServer() {
+        let resources = Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/app")
+        let serverURL = resources.appendingPathComponent("server.py")
+        guard FileManager.default.fileExists(atPath: serverURL.path) else { return }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        process.arguments = [serverURL.path]
+        process.currentDirectoryURL = resources
+        process.environment = ProcessInfo.processInfo.environment.merging(["LATAI_REPO_ROOT": resources.path]) { _, new in new }
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+            serverProcess = process
+        } catch {
+            return
+        }
+    }
+
+    private func checkForAutomaticUpdate() {
+        let apiURL = URL(string: "https://api.github.com/repos/kfugedi-LatAI/LatAI-Log-Application/releases/latest")!
+        URLSession.shared.dataTask(with: apiURL) { [weak self] data, response, error in
+            guard error == nil, let data = data,
+                  let release = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let latestTag = release["tag_name"] as? String,
+                  let assets = release["assets"] as? [[String: Any]] else { return }
+            let latestVersion = latestTag.hasPrefix("v") ? String(latestTag.dropFirst()) : latestTag
+            let currentVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+            guard self?.compareVersions(latestVersion, currentVersion) == .orderedDescending else { return }
+            guard let asset = assets.first(where: { ($0["name"] as? String)?.lowercased().contains("mac") == true }),
+                  let downloadURLString = asset["browser_download_url"] as? String,
+                  let downloadURL = URL(string: downloadURLString) else { return }
+            self?.downloadAndInstallUpdate(from: downloadURL, fromVersion: currentVersion, toVersion: latestVersion)
+        }.resume()
+    }
+
+    private func compareVersions(_ first: String, _ second: String) -> ComparisonResult {
+        let a = first.split(separator: ".").compactMap { Int($0) }
+        let b = second.split(separator: ".").compactMap { Int($0) }
+        for index in 0..<max(a.count, b.count) {
+            let left = index < a.count ? a[index] : 0
+            let right = index < b.count ? b[index] : 0
+            if left != right { return left > right ? .orderedDescending : .orderedAscending }
+        }
+        return .orderedSame
+    }
+
+    private func downloadAndInstallUpdate(from downloadURL: URL, fromVersion: String, toVersion: String) {
+        URLSession.shared.downloadTask(with: downloadURL) { [weak self] temporaryURL, _, error in
+            guard error == nil, let temporaryURL = temporaryURL,
+                  let self = self else { return }
+            let tempDirectory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            do {
+                try FileManager.default.createDirectory(at: tempDirectory, withIntermediateDirectories: true)
+                let unzip = Process()
+                unzip.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+                unzip.arguments = ["-x", "-k", temporaryURL.path, tempDirectory.path]
+                try unzip.run()
+                unzip.waitUntilExit()
+                guard unzip.terminationStatus == 0 else { return }
+
+                let enumerator = FileManager.default.enumerator(at: tempDirectory, includingPropertiesForKeys: nil)
+                var newAppURL: URL?
+                while let url = enumerator?.nextObject() as? URL {
+                    if url.pathExtension == "app" { newAppURL = url; break }
+                }
+                guard let newAppURL = newAppURL else { return }
+
+                let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+                    .appendingPathComponent("Launch Proto Errors", isDirectory: true)
+                try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+                let changelogURL = newAppURL.appendingPathComponent("Contents/Resources/app/CHANGELOG.md")
+                let changelog = (try? String(contentsOf: changelogURL, encoding: .utf8)) ?? "The application was updated successfully."
+                let marker = try JSONSerialization.data(withJSONObject: ["from": fromVersion, "to": toVersion, "changelog": changelog], options: [.prettyPrinted])
+                try marker.write(to: support.appendingPathComponent("pending-update.json"))
+
+                let currentApp = Bundle.main.bundleURL
+                let pid = ProcessInfo.processInfo.processIdentifier
+                let scriptURL = tempDirectory.appendingPathComponent("replace-and-launch.sh")
+                let backup = "\(currentApp.path).backup-\(UUID().uuidString)"
+                let script = "#!/bin/bash\nwhile kill -0 \(pid) 2>/dev/null; do sleep 0.2; done\nrm -rf '\(backup)'\nmv '\(currentApp.path)' '\(backup)'\nmv '\(newAppURL.path)' '\(currentApp.path)'\nrm -rf '\(backup)'\nopen '\(currentApp.path)'\n"
+                try script.write(to: scriptURL, atomically: true, encoding: .utf8)
+                try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptURL.path)
+                let launcher = Process()
+                launcher.executableURL = URL(fileURLWithPath: "/bin/bash")
+                launcher.arguments = [scriptURL.path]
+                try launcher.run()
+                DispatchQueue.main.async { NSApp.terminate(nil) }
+            } catch {
+                return
+            }
+        }.resume()
+    }
+
+    private func showPendingUpdateChangelog() {
+        let support = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            .appendingPathComponent("Launch Proto Errors", isDirectory: true)
+        guard let markerURL = support?.appendingPathComponent("pending-update.json") else { return }
+        guard let data = try? Data(contentsOf: markerURL),
+              let pending = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+        let changelog = pending["changelog"] as? String ?? "The application was updated successfully."
+        let from = pending["from"] as? String ?? "unknown"
+        let to = pending["to"] as? String ?? "unknown"
+        let alert = NSAlert()
+        alert.alertStyle = .informational
+        alert.messageText = "Launch Proto Errors updated to v\(to)"
+        alert.informativeText = "Updated from v\(from).\n\n\(changelog)"
+        alert.addButton(withTitle: "View application")
+        alert.runModal()
+        try? FileManager.default.removeItem(at: markerURL)
     }
 }
 
