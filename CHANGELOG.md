@@ -1,5 +1,11 @@
 # Change Log
 
+## v2.0.8
+
+- Fixed the macOS Swift launcher build used by GitHub Releases.
+- Improved public updater release packaging.
+- Preserved the polished 2.0.7 interface.
+
 ## v2.0.7
 
 - Visually redesigned the interface with softer surfaces, clearer hierarchy, and refined spacing.

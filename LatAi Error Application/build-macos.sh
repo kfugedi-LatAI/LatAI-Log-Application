@@ -10,7 +10,7 @@ PROJECT_ROOT="$(cd "$SOURCE_DIR/.." && pwd)"
 BUILD_DIR="$PROJECT_ROOT/dist"
 STAGING_DIR="$PROJECT_ROOT/.build/macos"
 APP_BUNDLE="$STAGING_DIR/$APP_DIR"
-APP_VERSION="${APP_VERSION:-2.0.7}"
+APP_VERSION="${APP_VERSION:-2.0.8}"
 
 mkdir -p "$APP_BUNDLE/Contents/MacOS"
 mkdir -p "$APP_BUNDLE/Contents/Resources/app"
@@ -43,8 +43,8 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
 </dict></plist>
 EOF
 
-swiftc -target arm64-apple-macos12.0 "$SOURCE_DIR/NativeLauncher.swift" -o "$APP_BUNDLE/Contents/MacOS/$EXECUTABLE_NAME-arm64"
-swiftc -target x86_64-apple-macos12.0 "$SOURCE_DIR/NativeLauncher.swift" -o "$APP_BUNDLE/Contents/MacOS/$EXECUTABLE_NAME-x86_64"
+swiftc -parse-as-library -target arm64-apple-macos12.0 "$SOURCE_DIR/NativeLauncher.swift" -o "$APP_BUNDLE/Contents/MacOS/$EXECUTABLE_NAME-arm64"
+swiftc -parse-as-library -target x86_64-apple-macos12.0 "$SOURCE_DIR/NativeLauncher.swift" -o "$APP_BUNDLE/Contents/MacOS/$EXECUTABLE_NAME-x86_64"
 lipo -create "$APP_BUNDLE/Contents/MacOS/$EXECUTABLE_NAME-arm64" "$APP_BUNDLE/Contents/MacOS/$EXECUTABLE_NAME-x86_64" -output "$APP_BUNDLE/Contents/MacOS/$EXECUTABLE_NAME"
 rm -f "$APP_BUNDLE/Contents/MacOS/$EXECUTABLE_NAME-arm64" "$APP_BUNDLE/Contents/MacOS/$EXECUTABLE_NAME-x86_64"
 chmod -R a+rX "$APP_BUNDLE"
