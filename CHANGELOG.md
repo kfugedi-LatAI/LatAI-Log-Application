@@ -1,5 +1,11 @@
 # Change Log
 
+## v2.0.7
+
+- Visually redesigned the interface with softer surfaces, clearer hierarchy, and refined spacing.
+- Improved navigation, drop-zone, button, card, and modal interactions.
+- Updated typography, borders, shadows, and hover states for a cleaner appearance.
+
 ## v2.0.6
 
 - Cleaned up the top header and main workspace spacing.

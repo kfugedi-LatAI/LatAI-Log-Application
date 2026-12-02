@@ -1,4 +1,4 @@
-const APP_VERSION = '2.0.6';
+const APP_VERSION = '2.0.7';
 document.querySelector('#appVersion').textContent = `v${APP_VERSION}`;
 
 const terminalForm = document.querySelector('#terminalForm');
