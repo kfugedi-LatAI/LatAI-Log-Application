@@ -1,5 +1,11 @@
 # Change Log
 
+## v2.0.6
+
+- Cleaned up the top header and main workspace spacing.
+- Removed redundant header text for a clearer interface.
+- Prepared the app for public GitHub update delivery.
+
 ## v2.0.5
 
 - Fixed the local update server startup race.
