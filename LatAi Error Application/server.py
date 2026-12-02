@@ -236,8 +236,15 @@ class WorkspaceHandler(SimpleHTTPRequestHandler):
                         pid = os.getenv('APP_PID', '')
                         script = temp_dir / 'replace-and-launch.sh'
                         backup = f'{current_app}.backup-{os.getpid()}'
-                        script.write_text('#!/bin/bash\nwhile kill -0 ' + pid + ' 2>/dev/null; do sleep 0.2; done\nrm -rf "' + backup + '"\nmv "' + current_app + '" "' + backup + '"\nmv "' + str(new_app) + '" "' + current_app + '"\nrm -rf "' + backup + '"\nopen "' + current_app + '"\n', encoding='utf-8')
+                        script.write_text('#!/bin/bash\nif [[ -n "' + pid + '" ]]; then kill -TERM "' + pid + '" 2>/dev/null || true; fi\nfor _ in {1..50}; do if [[ -n "' + pid + '" ]] && kill -0 "' + pid + '" 2>/dev/null; then sleep 0.1; else break; fi; done\nrm -rf "' + backup + '"\nmv "' + current_app + '" "' + backup + '"\nmv "' + str(new_app) + '" "' + current_app + '"\nrm -rf "' + backup + '"\nopen "' + current_app + '"\n', encoding='utf-8')
                         script.chmod(0o755)
+                        payload = json.dumps({'success': True, 'installed': latest_tag, 'subject': f'Updating to {latest_tag}', 'stashCreated': False}).encode()
+                        self.send_response(202)
+                        self.send_header('Content-Type', 'application/json')
+                        self.send_header('Content-Length', str(len(payload)))
+                        self.end_headers()
+                        self.wfile.write(payload)
+                        self.wfile.flush()
                         subprocess.Popen(['/bin/bash', str(script)], start_new_session=True)
                         if pid:
                             try:

@@ -1,5 +1,10 @@
 # Change Log
 
+## v2.0.9
+
+- Fixed automatic update Apply sequencing so success is reported before replacement starts.
+- Improved macOS app replacement and relaunch handling.
+
 ## v2.0.8
 
 - Fixed the macOS Swift launcher build used by GitHub Releases.
