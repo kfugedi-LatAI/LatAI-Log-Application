@@ -1,5 +1,11 @@
 # Change Log
 
+## v2.0.12
+
+- Refined the app typography hierarchy.
+- Improved heading, label, description, bundle, result, and modal text styling.
+- Added better contrast and spacing for a clearer, more polished text presentation.
+
 ## v2.0.11
 
 - Fixed ZIP and file loading errors caused by the missing bundle inventory renderer.
