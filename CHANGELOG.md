@@ -1,5 +1,11 @@
 # Change Log
 
+## v2.0.4
+
+- Made the bundle drop box clickable to open the file chooser.
+- Improved update search errors for private repositories and missing release packages.
+- Added clearer update-server and network failure messages.
+
 ## v2.0.3
 
 - Added a top-left Check for update button.

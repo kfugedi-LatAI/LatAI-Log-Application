@@ -1,4 +1,4 @@
-const APP_VERSION = '2.0.3';
+const APP_VERSION = '2.0.4';
 document.querySelector('#appVersion').textContent = `v${APP_VERSION}`;
 
 const terminalForm = document.querySelector('#terminalForm');
@@ -184,6 +184,16 @@ terminalForm.addEventListener('submit', (event) => {
 });
 
 selectFolderButton.addEventListener('click', () => bundleInput.click());
+dropZone.setAttribute('role', 'button');
+dropZone.setAttribute('tabindex', '0');
+dropZone.setAttribute('aria-label', 'Choose a bundle ZIP or files');
+dropZone.addEventListener('click', () => bundleInput.click());
+dropZone.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    bundleInput.click();
+  }
+});
 bundleInput.addEventListener('change', () => {
   const files = [...bundleInput.files];
   if (files.length === 1 && files[0].name.toLowerCase().endsWith('.zip')) scanZip(files[0]);
@@ -730,8 +740,14 @@ async function checkForApplicationUpdate() {
   if (applyUpdateButton) applyUpdateButton.disabled = true;
 
   try {
-    const response = await fetch('/updates/status', { cache: 'no-store' });
-    const payload = await response.json();
+    let response;
+    let payload;
+    try {
+      response = await fetch('/updates/status', { cache: 'no-store' });
+      payload = await response.json();
+    } catch (networkError) {
+      throw new Error(`Unable to reach the app update server (${networkError.message})`);
+    }
     if (!response.ok) throw new Error(payload.error || 'Update search failed');
 
     if (updateInstalled) updateInstalled.textContent = `Installed: v${payload.installed}`;
