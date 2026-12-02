@@ -1,5 +1,10 @@
 # Change Log
 
+## v2.0.10
+
+- Restored the complete application stylesheet after the visual override file became incomplete.
+- Repaired the header, sidebar, checker, terminal, modal, and footer layout.
+
 ## v2.0.9
 
 - Fixed automatic update Apply sequencing so success is reported before replacement starts.
