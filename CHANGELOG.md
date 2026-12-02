@@ -1,5 +1,11 @@
 # Change Log
 
+## v2.0.11
+
+- Fixed ZIP and file loading errors caused by the missing bundle inventory renderer.
+- Added Rigoliman bundle support.
+- Updated expected-bundle inventory and guidance.
+
 ## v2.0.10
 
 - Restored the complete application stylesheet after the visual override file became incomplete.

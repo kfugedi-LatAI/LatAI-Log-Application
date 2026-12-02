@@ -1,4 +1,4 @@
-const APP_VERSION = '2.0.10';
+const APP_VERSION = '2.0.11';
 document.querySelector('#appVersion').textContent = `v${APP_VERSION}`;
 
 const terminalForm = document.querySelector('#terminalForm');
@@ -51,7 +51,7 @@ const secondWindowToggle = document.querySelector('#secondWindowToggle');
 const workspace = document.querySelector('.workspace');
 const sidebarToggle = document.querySelector('#sidebarToggle');
 const terminalToggle = document.querySelector('#terminalToggle');
-const expectedBundles = ['toliman_bundle', 'orin1_bundle', 'asrock_bundle'];
+const expectedBundles = ['toliman_bundle', 'orin1_bundle', 'asrock_bundle', 'rigoliman_bundle'];
 const wikiLinks = {
   drive: '',
   task: '',
@@ -223,7 +223,7 @@ async function scanDirectory(root) {
   scanErrorEntries(allFiles);
   renderBundleInventory(allFiles);
   if (!loaded.length) {
-    showEmpty('No expected launch.textproto files found', 'Select the folder containing toliman_bundle, orin1_bundle, and asrock_bundle.');
+    showEmpty('No expected launch.textproto files found', 'Select the folder containing toliman_bundle, orin1_bundle, asrock_bundle, or rigoliman_bundle.');
     return;
   }
   launchFiles = loaded.map((entry) => ({ ...entry, bundle: getBundleFromPath(entry.path), release: getReleaseName(entry.text) }));
@@ -263,6 +263,28 @@ function getBundleFromPath(path) {
   if (fileIndex < 2 || parts[fileIndex - 1].toLowerCase() !== 'configs') return '';
   const bundle = parts[fileIndex - 2];
   return expectedBundles.find((expectedBundle) => expectedBundle.toLowerCase() === bundle.toLowerCase()) || '';
+}
+
+function renderBundleInventory(entries) {
+  if (!bundleInventory) return;
+  const rows = expectedBundles.map((bundle) => {
+    const bundleEntries = entries.filter((entry) => String(entry.path || '').replaceAll('\\', '/').toLowerCase().includes(bundle.toLowerCase()));
+    const launchEntry = bundleEntries.find((entry) => /launch\.textproto$/i.test(entry.path));
+    let state = 'Present';
+    let detail = launchEntry ? `${bundleEntries.length} file${bundleEntries.length === 1 ? '' : 's'} found` : 'Launch file not found';
+    if (!bundleEntries.length) {
+      state = 'Missing bundle';
+      detail = 'No files found';
+    } else if (!launchEntry) {
+      state = 'Missing launch file';
+    } else if (!launchEntry.text?.trim()) {
+      state = 'No launch data';
+      detail = 'launch.textproto is empty';
+    }
+    const stateClass = state === 'Present' ? 'scan-good' : 'scan-warning';
+    return `<div class="inventory-row"><strong>${escapeHTML(bundle)}</strong><span class="${stateClass}">${escapeHTML(state)}</span><code>${escapeHTML(detail)}</code></div>`;
+  });
+  bundleInventory.innerHTML = `<div class="inventory-heading"><span class="tool-kicker">BUNDLE INVENTORY</span><strong>${entries.length} archive entries checked</strong></div>${rows.join('')}`;
 }
 
 function scanFiles(files) {
