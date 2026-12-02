@@ -39,12 +39,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         }
 
         startBundledPythonServer()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-            guard let self = self else { return }
-            if let serverURL = URL(string: "http://127.0.0.1:8080/index.html") {
-                self.webView.load(URLRequest(url: serverURL))
-            }
-            self.showPendingUpdateChangelog()
+        loadBundledServerAfterStart(attempt: 0)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+            self?.showPendingUpdateChangelog()
         }
         checkForAutomaticUpdate()
     }
@@ -119,6 +116,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         } catch {
             return
         }
+    }
+
+    private func loadBundledServerAfterStart(attempt: Int) {
+        guard attempt < 8 else { return }
+        let task = URLSession.shared.dataTask(with: URL(string: "http://127.0.0.1:8080/updates/status")!) { [weak self] _, response, _ in
+            guard let http = response as? HTTPURLResponse else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    self?.loadBundledServerAfterStart(attempt: attempt + 1)
+                }
+                return
+            }
+            guard http.statusCode == 200 else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    self?.loadBundledServerAfterStart(attempt: attempt + 1)
+                }
+                return
+            }
+            DispatchQueue.main.async {
+                if let serverURL = URL(string: "http://127.0.0.1:8080/index.html") {
+                    self?.webView.load(URLRequest(url: serverURL))
+                }
+            }
+        }
+        task.resume()
     }
 
     private func checkForAutomaticUpdate() {

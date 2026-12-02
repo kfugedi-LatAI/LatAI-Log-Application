@@ -1,5 +1,11 @@
 # Change Log
 
+## v2.0.5
+
+- Fixed the local update server startup race.
+- Added automatic retries before loading the bundled server.
+- Added browser-side GitHub update checking when the local server is unavailable.
+
 ## v2.0.4
 
 - Made the bundle drop box clickable to open the file chooser.

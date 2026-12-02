@@ -1,4 +1,4 @@
-const APP_VERSION = '2.0.4';
+const APP_VERSION = '2.0.5';
 document.querySelector('#appVersion').textContent = `v${APP_VERSION}`;
 
 const terminalForm = document.querySelector('#terminalForm');
@@ -746,7 +746,40 @@ async function checkForApplicationUpdate() {
       response = await fetch('/updates/status', { cache: 'no-store' });
       payload = await response.json();
     } catch (networkError) {
-      throw new Error(`Unable to reach the app update server (${networkError.message})`);
+      try {
+        const githubResponse = await fetch('https://api.github.com/repos/kfugedi-LatAI/LatAI-Log-Application/releases/latest', {
+          headers: { Accept: 'application/vnd.github+json' },
+          cache: 'no-store'
+        });
+        if (!githubResponse.ok) {
+          if (githubResponse.status === 404) {
+            throw new Error('GitHub release unavailable (repository is private or no release package exists)');
+          }
+          throw new Error(`GitHub update search returned HTTP ${githubResponse.status}`);
+        }
+        const release = await githubResponse.json();
+        const latest = String(release.tag_name || '').replace(/^v/, '');
+        const compare = (a, b) => {
+          const left = a.split('.').map(Number);
+          const right = b.split('.').map(Number);
+          for (let i = 0; i < Math.max(left.length, right.length); i += 1) {
+            const difference = (left[i] || 0) - (right[i] || 0);
+            if (difference) return difference;
+          }
+          return 0;
+        };
+        payload = {
+          installed: APP_VERSION,
+          latest,
+          behind: compare(latest, APP_VERSION) > 0 ? 1 : 0,
+          versions: [release.tag_name],
+          changelog: release.body || changelogContent?.textContent || 'No changelog is available.',
+          packaged: true
+        };
+        response = { ok: true };
+      } catch (githubError) {
+        throw new Error(githubError.message || `Unable to reach the app update server (${networkError.message})`);
+      }
     }
     if (!response.ok) throw new Error(payload.error || 'Update search failed');
 
