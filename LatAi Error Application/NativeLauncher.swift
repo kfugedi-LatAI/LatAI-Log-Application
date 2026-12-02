@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let configuration = WKWebViewConfiguration()
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = true
         configuration.userContentController.add(self, name: "saveFile")
+        configuration.userContentController.add(self, name: "applyUpdate")
         webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = self
         webView.uiDelegate = self
@@ -77,6 +78,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == "applyUpdate" {
+            checkForAutomaticUpdate()
+            return
+        }
         guard message.name == "saveFile", let payload = message.body as? [String: Any], let text = payload["text"] as? String else { return }
         let suggestedName = payload["filename"] as? String ?? "launch.textproto"
         let panel = NSSavePanel()
@@ -91,6 +96,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                 DispatchQueue.main.async { self.webView.evaluateJavaScript("document.querySelector('#footerStatus').textContent = 'Save failed: \\(error.localizedDescription.replacingOccurrences(of: \"'\", with: \"\\\\'\"))';") }
             }
         }
+    }
+
+    func applyNativeUpdate() {
+        checkForAutomaticUpdate()
     }
 
     private func startBundledPythonServer() {

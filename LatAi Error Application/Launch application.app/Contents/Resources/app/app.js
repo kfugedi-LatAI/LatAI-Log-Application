@@ -1,4 +1,4 @@
-const APP_VERSION = '2.0.13';
+const APP_VERSION = '2.0.14';
 document.querySelector('#appVersion').textContent = `v${APP_VERSION}`;
 
 const terminalForm = document.querySelector('#terminalForm');
@@ -835,6 +835,14 @@ applyUpdateButton?.addEventListener('click', async () => {
     updateStatus.className = '';
   }
   try {
+    if (window.webkit?.messageHandlers?.applyUpdate) {
+      window.webkit.messageHandlers.applyUpdate.postMessage({ action: 'apply' });
+      if (updateStatus) {
+        updateStatus.textContent = 'Downloading and preparing the update...';
+        updateStatus.className = 'scan-good';
+      }
+      return;
+    }
     const response = await fetch('/updates/apply', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

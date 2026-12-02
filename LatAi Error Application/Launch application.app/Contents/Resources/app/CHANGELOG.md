@@ -1,5 +1,11 @@
 # Change Log
 
+## v2.0.14
+
+- Added distinct colors for bundles, release names, statuses, paths, finding types, and search matches.
+- Added native Apply-update messaging for packaged macOS apps.
+- Improved update replacement feedback.
+
 ## v2.0.13
 
 - Fixed update checking that returned GitHub API HTTP 403 errors.
