@@ -1,5 +1,11 @@
 # Change Log
 
+## v2.0.3
+
+- Added a top-left Check for update button.
+- Added a centered, dimmed update dialog with update status and changelog.
+- Improved update search diagnostics for private and unavailable update sources.
+
 ## v2.0.2
 
 - Added a top-bar What's New button and release-notes panel.

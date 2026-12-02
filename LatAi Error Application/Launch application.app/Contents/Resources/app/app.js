@@ -1,4 +1,4 @@
-const APP_VERSION = '2.0.2';
+const APP_VERSION = '2.0.3';
 document.querySelector('#appVersion').textContent = `v${APP_VERSION}`;
 
 const terminalForm = document.querySelector('#terminalForm');
@@ -712,20 +712,78 @@ function downloadRepairedFiles() {
 
 document.querySelector('.terminal-panel').addEventListener('click', () => terminalInput.focus());
 
-const whatsNewButton = document.querySelector('#whatsNewButton');
-const whatsNewModal = document.querySelector('#whatsNewModal');
-const closeWhatsNew = document.querySelector('#closeWhatsNew');
-const closeWhatsNewButton = document.querySelector('#closeWhatsNewButton');
+const appVersionButton = document.querySelector('#appVersion');
+const updateModal = document.querySelector('#updateModal');
+const closeUpdateModal = document.querySelector('#closeUpdateModal');
+const updateStatus = document.querySelector('#updateStatus');
+const updateInstalled = document.querySelector('#updateInstalled');
+const checkUpdateButton = document.querySelector('#checkUpdateButton');
+const applyUpdateButton = document.querySelector('#applyUpdateButton');
+const changelogContent = document.querySelector('#changelogContent');
 
-function closeWhatsNewModal() {
-  if (whatsNewModal) whatsNewModal.hidden = true;
+async function checkForApplicationUpdate() {
+  if (updateModal) updateModal.hidden = false;
+  if (updateStatus) {
+    updateStatus.textContent = 'Searching for a newer version...';
+    updateStatus.className = '';
+  }
+  if (applyUpdateButton) applyUpdateButton.disabled = true;
+
+  try {
+    const response = await fetch('/updates/status', { cache: 'no-store' });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || 'Update search failed');
+
+    if (updateInstalled) updateInstalled.textContent = `Installed: v${payload.installed}`;
+    if (changelogContent) changelogContent.textContent = payload.changelog || 'No changelog is available.';
+
+    if (payload.behind > 0) {
+      if (updateStatus) {
+        updateStatus.textContent = `Update available: v${payload.latest || payload.versions?.[0]?.replace(/^v/, '')}`;
+        updateStatus.className = 'scan-warning';
+      }
+      if (applyUpdateButton) applyUpdateButton.disabled = false;
+    } else {
+      if (updateStatus) {
+        updateStatus.textContent = 'You are using the latest available version';
+        updateStatus.className = 'scan-good';
+      }
+    }
+  } catch (error) {
+    if (updateStatus) {
+      updateStatus.textContent = `Update search failed: ${error.message}`;
+      updateStatus.className = 'scan-warning';
+    }
+    if (updateInstalled) updateInstalled.textContent = `Installed: v${APP_VERSION}`;
+  }
 }
 
-whatsNewButton?.addEventListener('click', () => {
-  if (whatsNewModal) whatsNewModal.hidden = false;
-});
-closeWhatsNew?.addEventListener('click', closeWhatsNewModal);
-closeWhatsNewButton?.addEventListener('click', closeWhatsNewModal);
-whatsNewModal?.addEventListener('click', (event) => {
-  if (event.target === whatsNewModal) closeWhatsNewModal();
+appVersionButton?.addEventListener('click', checkForApplicationUpdate);
+checkUpdateButton?.addEventListener('click', checkForApplicationUpdate);
+closeUpdateModal?.addEventListener('click', () => { if (updateModal) updateModal.hidden = true; });
+updateModal?.addEventListener('click', (event) => { if (event.target === updateModal) updateModal.hidden = true; });
+
+applyUpdateButton?.addEventListener('click', async () => {
+  if (updateStatus) {
+    updateStatus.textContent = 'Preparing update...';
+    updateStatus.className = '';
+  }
+  try {
+    const response = await fetch('/updates/apply', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}'
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || 'The update could not be applied');
+    if (updateStatus) {
+      updateStatus.textContent = 'Update downloaded. Restarting application...';
+      updateStatus.className = 'scan-good';
+    }
+  } catch (error) {
+    if (updateStatus) {
+      updateStatus.textContent = `Update failed: ${error.message}`;
+      updateStatus.className = 'scan-warning';
+    }
+  }
 });
