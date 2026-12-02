@@ -1,4 +1,4 @@
-const APP_VERSION = '2.0.12';
+const APP_VERSION = '2.0.13';
 document.querySelector('#appVersion').textContent = `v${APP_VERSION}`;
 
 const terminalForm = document.querySelector('#terminalForm');
@@ -769,18 +769,13 @@ async function checkForApplicationUpdate() {
       payload = await response.json();
     } catch (networkError) {
       try {
-        const githubResponse = await fetch('https://api.github.com/repos/kfugedi-LatAI/LatAI-Log-Application/releases/latest', {
-          headers: { Accept: 'application/vnd.github+json' },
-          cache: 'no-store'
-        });
-        if (!githubResponse.ok) {
-          if (githubResponse.status === 404) {
-            throw new Error('GitHub release unavailable (repository is private or no release package exists)');
-          }
-          throw new Error(`GitHub update search returned HTTP ${githubResponse.status}`);
-        }
-        const release = await githubResponse.json();
-        const latest = String(release.tag_name || '').replace(/^v/, '');
+        const redirectResponse = await fetch('https://github.com/kfugedi-LatAI/LatAI-Log-Application/releases/latest', { cache: 'no-store', redirect: 'follow' });
+        if (!redirectResponse.ok) throw new Error(`GitHub release page returned HTTP ${redirectResponse.status}`);
+        const finalURL = redirectResponse.url || '';
+        const tagMatch = finalURL.match(/\/tag\/([^/?#]+)\/?$/);
+        const tag = tagMatch?.[1] || '';
+        if (!tag) throw new Error('Could not determine the latest public release tag');
+        const latest = tag.replace(/^v/, '');
         const compare = (a, b) => {
           const left = a.split('.').map(Number);
           const right = b.split('.').map(Number);
@@ -794,8 +789,8 @@ async function checkForApplicationUpdate() {
           installed: APP_VERSION,
           latest,
           behind: compare(latest, APP_VERSION) > 0 ? 1 : 0,
-          versions: [release.tag_name],
-          changelog: release.body || changelogContent?.textContent || 'No changelog is available.',
+          versions: [tag],
+          changelog: changelogContent?.textContent || 'No changelog is available.',
           packaged: true
         };
         response = { ok: true };

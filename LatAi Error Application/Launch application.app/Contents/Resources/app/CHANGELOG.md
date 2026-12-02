@@ -1,5 +1,11 @@
 # Change Log
 
+## v2.0.13
+
+- Fixed update checking that returned GitHub API HTTP 403 errors.
+- Added public release redirect resolution instead of unauthenticated API lookup.
+- Improved native and browser update lookup reliability.
+
 ## v2.0.12
 
 - Refined the app typography hierarchy.

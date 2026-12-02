@@ -45,6 +45,17 @@ def parse_version(value):
 
 
 def get_latest_github_release():
+    latest_url = 'https://github.com/kfugedi-LatAI/LatAI-Log-Application/releases/latest'
+    request = urllib.request.Request(latest_url, headers={'User-Agent': 'LatAI-Log-Application'})
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            final_url = response.geturl().rstrip('/')
+        tag = final_url.rsplit('/tag/', 1)[1] if '/tag/' in final_url else ''
+        if tag:
+            return tag.lstrip('v'), tag
+    except (urllib.error.URLError, TimeoutError, OSError):
+        pass
+
     api_url = 'https://api.github.com/repos/kfugedi-LatAI/LatAI-Log-Application/releases/latest'
     request = urllib.request.Request(api_url, headers={'Accept': 'application/vnd.github+json', 'User-Agent': 'LatAI-Log-Application'})
     with urllib.request.urlopen(request, timeout=15) as response:
@@ -215,18 +226,11 @@ class WorkspaceHandler(SimpleHTTPRequestHandler):
                 if self.path == '/updates/apply':
                     try:
                         latest_version, latest_tag = get_latest_github_release()
-                        api_url = 'https://api.github.com/repos/kfugedi-LatAI/LatAI-Log-Application/releases/latest'
-                        request = urllib.request.Request(api_url, headers={'Accept': 'application/vnd.github+json', 'User-Agent': 'LatAI-Log-Application'})
-                        with urllib.request.urlopen(request, timeout=15) as response:
-                            release = json.loads(response.read().decode('utf-8'))
-                        asset = next((item for item in release.get('assets', []) if 'mac' in str(item.get('name', '')).lower()), None)
-                        if not asset:
-                            self._json_error(404, 'The latest GitHub release does not contain a macOS package.')
-                            return
+                        download_url = f'https://github.com/kfugedi-LatAI/LatAI-Log-Application/releases/download/{latest_tag}/LatAI-Log-Application-macOS.zip'
                         temp_dir = Path('/tmp') / f'latai-update-{os.getpid()}'
                         temp_dir.mkdir(parents=True, exist_ok=True)
                         archive = temp_dir / 'LatAI-Log-Application-macOS.zip'
-                        urllib.request.urlretrieve(asset['browser_download_url'], archive)
+                        urllib.request.urlretrieve(download_url, archive)
                         subprocess.run(['/usr/bin/ditto', '-x', '-k', str(archive), str(temp_dir)], check=True)
                         new_app = next(temp_dir.rglob('*.app'), None)
                         current_app = os.getenv('CURRENT_APP_PATH', '')

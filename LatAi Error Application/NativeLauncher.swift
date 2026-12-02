@@ -143,18 +143,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     private func checkForAutomaticUpdate() {
-        let apiURL = URL(string: "https://api.github.com/repos/kfugedi-LatAI/LatAI-Log-Application/releases/latest")!
-        URLSession.shared.dataTask(with: apiURL) { [weak self] data, response, error in
-            guard error == nil, let data = data,
-                  let release = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let latestTag = release["tag_name"] as? String,
-                  let assets = release["assets"] as? [[String: Any]] else { return }
-            let latestVersion = latestTag.hasPrefix("v") ? String(latestTag.dropFirst()) : latestTag
+        let latestURL = URL(string: "https://github.com/kfugedi-LatAI/LatAI-Log-Application/releases/latest")!
+        URLSession.shared.dataTask(with: latestURL) { [weak self] _, response, error in
+            guard error == nil,
+                  let httpResponse = response as? HTTPURLResponse,
+                  (200...299).contains(httpResponse.statusCode),
+                  let finalURL = httpResponse.url,
+                  let latestTag = finalURL.pathComponents.last,
+                  latestTag.hasPrefix("v") else { return }
+            let latestVersion = String(latestTag.dropFirst())
             let currentVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
             guard self?.compareVersions(latestVersion, currentVersion) == .orderedDescending else { return }
-            guard let asset = assets.first(where: { ($0["name"] as? String)?.lowercased().contains("mac") == true }),
-                  let downloadURLString = asset["browser_download_url"] as? String,
-                  let downloadURL = URL(string: downloadURLString) else { return }
+            let downloadURL = URL(string: "https://github.com/kfugedi-LatAI/LatAI-Log-Application/releases/download/\(latestTag)/LatAI-Log-Application-macOS.zip")!
             self?.downloadAndInstallUpdate(from: downloadURL, fromVersion: currentVersion, toVersion: latestVersion)
         }.resume()
     }
